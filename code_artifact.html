@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>発表者ランダム選出ルーレット</title>
+    <!-- Google Fonts: Noto Sans JP & Poppins -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Poppins:wght@600;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* カラーパレットと基本設定 */
+        :root {
+            --bg-gradient-1: #0f172a;
+            --bg-gradient-2: #1e1b4b;
+            --card-bg: rgba(255, 255, 255, 0.96);
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --secondary: #ec4899;
+            --accent: #f59e0b;
+            --success: #10b981;
+            --text-dark: #1e293b;
+            --text-muted: #64748b;
+            --border-light: #e2e8f0;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background: linear-gradient(135deg, var(--bg-gradient-1) 0%, var(--bg-gradient-2) 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1.5rem 1rem;
+            color: var(--text-dark);
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* 背景の装飾用パーティクル（浮遊する円） */
+        .bg-shapes {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .shape {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(60px);
+            opacity: 0.4;
+            animation: float 15s infinite ease-in-out alternate;
+        }
+
+        .shape-1 {
+            width: 300px;
+            height: 300px;
+            background: var(--primary);
+            top: -50px;
+            left: -50px;
+        }
+
+        .shape-2 {
+            width: 350px;
+            height: 350px;
+            background: var(--secondary);
+            bottom: -80px;
+            right: -50px;
+            animation-delay: -5s;
+        }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(30px, 40px) scale(1.1); }
+        }
+
+        /* 紙吹雪用Canvas */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* メインコンテナ */
+        .app-container {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            width: 100%;
+            max-width: 560px;
+            border-radius: 28px;
+            padding: 2rem 1.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.2);
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        @media (min-width: 480px) {
+            .app-container {
+                padding: 2.5rem;
+            }
+        }
+
+        /* ヘッダー */
+        header {
+            text-align: center;
+        }
+
+        .badge {
+            display: inline-block;
+            background: linear-gradient(90deg, #e0e7ff, #fce7f3);
+            color: var(--primary);
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.35rem 0.9rem;
+            border-radius: 999px;
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.05em;
+        }
+
+        h1 {
+            font-size: 1.65rem;
+            font-weight: 900;
+            color: var(--text-dark);
+            letter-spacing: -0.02em;
+        }
+
+        /* ステージ（抽選結果表示エリア） */
+        .stage-wrapper {
+            position: relative;
+            background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+            border: 3px solid var(--border-light);
+            border-radius: 22px;
+            padding: 2rem 1rem;
+            text-align: center;
+            min-height: 185px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.03);
+        }
+
+        .stage-wrapper.spinning {
+            border-color: var(--accent);
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.3), inset 0 2px 10px rgba(0,0,0,0.03);
+        }
+
+        .stage-wrapper.winner {
+            border-color: var(--secondary);
+            background: linear-gradient(180deg, #fff 0%, #fdf2f8 100%);
+            box-shadow: 0 10px 30px rgba(236, 72, 153, 0.25);
+        }
+
+        .order-indicator {
+            font-family: 'Poppins', 'Noto Sans JP', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 800;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 0.5rem;
+            height: 1.4rem;
+            transition: color 0.3s;
+        }
+
+        .stage-wrapper.winner .order-indicator {
+            color: var(--secondary);
+        }
+
+        .presenter-display {
+            font-size: 2.75rem;
+            font-weight: 900;
+            color: var(--text-dark);
+            line-height: 1.2;
+            letter-spacing: 0.04em;
+            transition: transform 0.2s;
+            user-select: none;
+        }
+
+        @media (min-width: 480px) {
+            .presenter-display {
+                font-size: 3.4rem;
+            }
+        }
+
+        /* スロット回転中のアニメーション */
+        .presenter-display.rolling {
+            color: var(--primary);
+            animation: slotBlur 0.12s infinite alternate;
+        }
+
+        @keyframes slotBlur {
+            0% { transform: translateY(-4px) scale(0.98); filter: blur(0.5px); }
+            100% { transform: translateY(4px) scale(1.02); filter: blur(1px); }
+        }
+
+        /* 決定時の弾むアニメーション */
+        .presenter-display.pop-in {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: popBounce 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        @keyframes popBounce {
+            0% { transform: scale(0.4); opacity: 0; }
+            60% { transform: scale(1.18); opacity: 1; }
+            80% { transform: scale(0.95); }
+            100% { transform: scale(1); }
+        }
+
+        /* アクションボタン群 */
+        .controls {
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 16px;
+            font-family: 'Noto Sans JP', sans-serif;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 1rem 1.5rem;
+            font-size: 1.1rem;
+            touch-action: manipulation;
+        }
+
+        .btn:active:not(:disabled) {
+            transform: scale(0.96);
+        }
+
+        .btn-primary {
+            flex: 1;
+            background: linear-gradient(135deg, var(--primary) 0%, #6366f1 100%);
+            color: white;
+            box-shadow: 0 10px 20px -5px rgba(79, 70, 229, 0.45);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: linear-gradient(135deg, var(--primary-hover) 0%, var(--primary) 100%);
+            box-shadow: 0 12px 24px -4px rgba(79, 70, 229, 0.55);
+            transform: translateY(-2px);
+        }
+
+        .btn-primary:disabled {
+            background: #cbd5e1;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-reset {
+            background: #f1f5f9;
+            color: var(--text-muted);
+            padding: 1rem;
+            border: 1px solid var(--border-light);
+        }
+
+        .btn-reset:hover:not(:disabled) {
+            background: #e2e8f0;
+            color: var(--text-dark);
+        }
+
+        /* 候補者ステータスリスト */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.75rem;
+        }
+
+        .section-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .edit-toggle-btn {
+            background: none;
+            border: none;
+            color: var(--primary);
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 0.25rem 0.5rem;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+
+        .edit-toggle-btn:hover {
+            background: #eef2ff;
+        }
+
+        .candidates-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+            gap: 0.65rem;
+        }
+
+        .candidate-card {
+            background: #f8fafc;
+            border: 2px solid var(--border-light);
+            border-radius: 14px;
+            padding: 0.7rem 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .candidate-name {
+            font-weight: 700;
+            font-size: 1rem;
+            color: var(--text-dark);
+        }
+
+        .candidate-badge {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.15rem 0.5rem;
+            border-radius: 999px;
+            background: #e2e8f0;
+            color: var(--text-muted);
+        }
+
+        /* 選出済みのスタイル */
+        .candidate-card.selected {
+            background: #eef2ff;
+            border-color: #c7d2fe;
+            opacity: 0.75;
+        }
+
+        .candidate-card.selected .candidate-name {
+            text-decoration: line-through;
+            color: var(--text-muted);
+        }
+
+        .candidate-card.selected .candidate-badge {
+            background: var(--primary);
+            color: white;
+        }
+
+        /* 現在選出中のハイライト */
+        .candidate-card.current {
+            background: #fdf2f8;
+            border-color: var(--secondary);
+            opacity: 1;
+            transform: scale(1.03);
+            box-shadow: 0 4px 12px rgba(236, 72, 153, 0.18);
+        }
+
+        .candidate-card.current .candidate-name {
+            text-decoration: none;
+            color: var(--secondary);
+        }
+
+        .candidate-card.current .candidate-badge {
+            background: var(--secondary);
+            color: white;
+        }
+
+        /* 名前編集パネル */
+        .edit-panel {
+            display: none;
+            background: #f8fafc;
+            border: 1px solid var(--border-light);
+            border-radius: 16px;
+            padding: 1rem;
+            margin-top: 0.5rem;
+            flex-direction: column;
+            gap: 0.75rem;
+            animation: fadeIn 0.25s ease;
+        }
+
+        .edit-panel.open {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .edit-inputs {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 0.5rem;
+        }
+
+        .edit-input {
+            width: 100%;
+            padding: 0.5rem 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-dark);
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .edit-input:focus {
+            border-color: var(--primary);
+        }
+
+        .edit-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.5rem;
+        }
+
+        .btn-sm {
+            padding: 0.45rem 0.9rem;
+            font-size: 0.85rem;
+            border-radius: 10px;
+        }
+
+        /* トースト通知 */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: #1e293b;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 999px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 100;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 背景装飾 -->
+    <div class="bg-shapes">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+    </div>
+
+    <!-- 紙吹雪演出用キャンバス -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- メインアプリコンテナ -->
+    <main class="app-container">
+        <header>
+            <span class="badge">PRESENTATION ROULETTE</span>
+            <h1>発表者ランダム選出</h1>
+        </header>
+
+        <!-- 選出結果ステージ -->
+        <section class="stage-wrapper" id="stageWrapper" aria-live="polite">
+            <div class="order-indicator" id="orderIndicator">READY TO START</div>
+            <div class="presenter-display" id="presenterDisplay">？ ？ ？</div>
+        </section>
+
+        <!-- 操作ボタン -->
+        <section class="controls">
+            <button type="button" class="btn btn-primary" id="selectBtn">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span id="selectBtnText">選出する</span>
+            </button>
+            <button type="button" class="btn btn-reset" id="resetBtn" title="最初からやり直す" aria-label="リセット">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                </svg>
+            </button>
+        </section>
+
+        <!-- 候補者一覧＆順番ステータス -->
+        <section>
+            <div class="section-header">
+                <span class="section-title" id="remainingCountText">発表候補者（残り 5 名）</span>
+                <button type="button" class="edit-toggle-btn" id="toggleEditBtn">✎ 名前を変更</button>
+            </div>
+
+            <!-- 名前編集エリア（折りたたみ式） -->
+            <div class="edit-panel" id="editPanel">
+                <div class="edit-inputs" id="editInputsContainer"></div>
+                <div class="edit-actions">
+                    <button type="button" class="btn btn-reset btn-sm" id="randomNamesBtn">🎲 ランダム生成</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="saveNamesBtn">保存してリセット</button>
+                </div>
+            </div>
+
+            <!-- 5名のカードグリッド -->
+            <div class="candidates-grid" id="candidatesGrid"></div>
+        </section>
+    </main>
+
+    <!-- メッセージ通知用トースト -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        /**
+         * 発表者ランダム選出アプリケーション
+         * 5名の候補者を重複なくランダムに選出し、スロット風アニメーションと紙吹雪で演出します。
+         */
+        (() => {
+            // 日本の代表的な苗字プール（ランダム生成用）
+            const JAPANESE_SURNAMES = [
+                "佐藤", "鈴木", "高橋", "田中", "伊藤",
+                "渡辺", "山本", "中村", "小林", "加藤",
+                "吉田", "山田", "佐々木", "山口", "松本",
+                "井上", "木村", "林", "斎藤", "清水",
+                "山崎", "森", "池田", "橋本", "阿部",
+                "石川", "山下", "中島", "石井", "小川"
+            ];
+
+            // アプリケーションの状態管理
+            const state = {
+                candidates: [],      // { id: number, name: string, order: number | null }
+                isSpinning: false,   // アニメーション中フラグ
+                selectedCount: 0,    // 選出済みの人数
+                currentWinnerId: null
+            };
+
+            // DOM要素のキャッシュ
+            const el = {
+                stageWrapper: document.getElementById('stageWrapper'),
+                orderIndicator: document.getElementById('orderIndicator'),
+                presenterDisplay: document.getElementById('presenterDisplay'),
+                selectBtn: document.getElementById('selectBtn'),
+                selectBtnText: document.getElementById('selectBtnText'),
+                resetBtn: document.getElementById('resetBtn'),
+                remainingCountText: document.getElementById('remainingCountText'),
+                candidatesGrid: document.getElementById('candidatesGrid'),
+                toggleEditBtn: document.getElementById('toggleEditBtn'),
+                editPanel: document.getElementById('editPanel'),
+                editInputsContainer: document.getElementById('editInputsContainer'),
+                randomNamesBtn: document.getElementById('randomNamesBtn'),
+                saveNamesBtn: document.getElementById('saveNamesBtn'),
+                toast: document.getElementById('toast'),
+                canvas: document.getElementById('confetti-canvas')
+            };
+
+            // Web Audio API による効果音生成（外部ファイル不要）
+            const soundFX = (() => {
+                let audioCtx = null;
+
+                const initAudio = () => {
+                    if (!audioCtx) {
+                        const AudioContext = window.AudioContext || window.webkitAudioContext;
+                        if (AudioContext) audioCtx = new AudioContext();
+                    }
+                    if (audioCtx && audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                };
+
+                // ルーレット回転中のティック音
+                const playTick = (pitch = 440) => {
+                    try {
+                        initAudio();
+                        if (!audioCtx) return;
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(pitch, audioCtx.currentTime);
+                        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start();
+                        osc.stop(audioCtx.currentTime + 0.06);
+                    } catch (e) { /* 音声ブロック時は無視 */ }
+                };
+
+                // 決定時のファンファーレ和音
+                const playWin = () => {
+                    try {
+                        initAudio();
+                        if (!audioCtx) return;
+                        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                        notes.forEach((freq, idx) => {
+                            const osc = audioCtx.createOscillator();
+                            const gain = audioCtx.createGain();
+                            osc.type = 'sine';
+                            const startTime = audioCtx.currentTime + idx * 0.06;
+                            osc.frequency.setValueAtTime(freq, startTime);
+                            gain.gain.setValueAtTime(0.12, startTime);
+                            gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.5);
+                            osc.connect(gain);
+                            gain.connect(audioCtx.destination);
+                            osc.start(startTime);
+                            osc.stop(startTime + 0.5);
+                        });
+                    } catch (e) { /* 音声ブロック時は無視 */ }
+                };
+
+                return { playTick, playWin };
+            })();
+
+            // 紙吹雪パーティクルシステム
+            const confetti = (() => {
+                const ctx = el.canvas.getContext('2d');
+                let particles = [];
+                let animationId = null;
+                const colors = ['#4f46e5', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
+
+                const resize = () => {
+                    el.canvas.width = window.innerWidth;
+                    el.canvas.height = window.innerHeight;
+                };
+                window.addEventListener('resize', resize);
+                resize();
+
+                const burst = () => {
+                    const count = 85;
+                    const originX = el.canvas.width / 2;
+                    const originY = el.canvas.height * 0.38;
+
+                    for (let i = 0; i < count; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const velocity = 6 + Math.random() * 12;
+                        particles.push({
+                            x: originX,
+                            y: originY,
+                            vx: Math.cos(angle) * velocity,
+                            vy: Math.sin(angle) * velocity - 4,
+                            size: 6 + Math.random() * 6,
+                            color: colors[Math.floor(Math.random() * colors.length)],
+                            rotation: Math.random() * 360,
+                            rotationSpeed: (Math.random() - 0.5) * 12,
+                            gravity: 0.35,
+                            drag: 0.96,
+                            alpha: 1
+                        });
+                    }
+                    if (!animationId) loop();
+                };
+
+                const loop = () => {
+                    ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+                    particles.forEach((p) => {
+                        p.vx *= p.drag;
+                        p.vy *= p.drag;
+                        p.vy += p.gravity;
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        p.rotation += p.rotationSpeed;
+                        p.alpha -= 0.012;
+
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, p.alpha);
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate((p.rotation * Math.PI) / 180);
+                        ctx.fillStyle = p.color;
+                        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                        ctx.restore();
+                    });
+
+                    particles = particles.filter((p) => p.alpha > 0);
+                    if (particles.length > 0) {
+                        animationId = requestAnimationFrame(loop);
+                    } else {
+                        animationId = null;
+                        ctx.clearRect(0, 0, el.canvas.width, el.canvas.height);
+                    }
+                };
+
+                return { burst };
+            })();
+
+            // トースト通知を表示
+            let toastTimer = null;
+            const showToast = (message) => {
+                el.toast.textContent = message;
+                el.toast.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    el.toast.classList.remove('show');
+                }, 2400);
+            };
+
+            // 重複なしのランダムな日本姓5名を生成
+            const generateRandomJapaneseNames = () => {
+                const shuffled = [...JAPANESE_SURNAMES].sort(() => Math.random() - 0.5);
+                return shuffled.slice(0, 5);
+            };
+
+            // 初期データのセットアップ
+            const initCandidates = (namesArray) => {
+                state.candidates = namesArray.map((name, index) => ({
+                    id: index + 1,
+                    name: name.trim() || `候補者${index + 1}`,
+                    order: null
+                }));
+                state.selectedCount = 0;
+                state.currentWinnerId = null;
+                state.isSpinning = false;
+
+                // ステージ表示を初期状態に戻す
+                el.stageWrapper.className = 'stage-wrapper';
+                el.orderIndicator.textContent = 'READY TO START';
+                el.presenterDisplay.className = 'presenter-display';
+                el.presenterDisplay.textContent = '？ ？ ？';
+
+                updateUI();
+            };
+
+            // UI全体の再描画
+            const updateUI = () => {
+                const remaining = state.candidates.filter(c => c.order === null).length;
+                el.remainingCountText.textContent = remaining > 0
+                    ? `発表候補者（残り ${remaining} 名）`
+                    : `全員の発表順が決定しました！`;
+
+                // ボタン状態の更新
+                if (state.isSpinning) {
+                    el.selectBtn.disabled = true;
+                    el.resetBtn.disabled = true;
+                    el.selectBtnText.textContent = '選出中...';
+                } else if (remaining === 0) {
+                    el.selectBtn.disabled = true;
+                    el.resetBtn.disabled = false;
+                    el.selectBtnText.textContent = '選出完了';
+                } else {
+                    el.selectBtn.disabled = false;
+                    el.resetBtn.disabled = false;
+                    el.selectBtnText.textContent = state.selectedCount === 0
+                        ? '1人目を選出'
+                        : `次の発表者を選出 (${state.selectedCount + 1}/5)`;
+                }
+
+                // 候補者カード一覧の描画
+                el.candidatesGrid.innerHTML = '';
+                state.candidates.forEach(candidate => {
+                    const card = document.createElement('div');
+                    card.className = 'candidate-card';
+                    if (candidate.order !== null) {
+                        card.classList.add('selected');
+                    }
+                    if (candidate.id === state.currentWinnerId) {
+                        card.classList.add('current');
+                    }
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'candidate-name';
+                    nameSpan.textContent = `${candidate.name} さん`;
+
+                    const badgeSpan = document.createElement('span');
+                    badgeSpan.className = 'candidate-badge';
+                    badgeSpan.textContent = candidate.order !== null
+                        ? `${candidate.order}番目`
+                        : '待機中';
+
+                    card.appendChild(nameSpan);
+                    card.appendChild(badgeSpan);
+                    el.candidatesGrid.appendChild(card);
+                });
+            };
+
+            // 選出ボタン押下時の抽選＆アニメーション処理
+            const handleSelect = () => {
+                if (state.isSpinning) return;
+
+                const unselected = state.candidates.filter(c => c.order === null);
+                if (unselected.length === 0) return;
+
+                state.isSpinning = true;
+                state.currentWinnerId = null;
+                updateUI();
+
+                // ステージを抽選中スタイルに変更
+                el.stageWrapper.className = 'stage-wrapper spinning';
+                el.orderIndicator.textContent = `SELECTING #${state.selectedCount + 1}...`;
+                el.presenterDisplay.className = 'presenter-display rolling';
+
+                // 当選者を事前にランダム決定
+                const winnerIndex = Math.floor(Math.random() * unselected.length);
+                const winner = unselected[winnerIndex];
+
+                // 残り1名の場合は演出時間を短めに、複数名いる場合はしっかりドラムロール
+                const totalSteps = unselected.length === 1 ? 8 : 22;
+                let currentStep = 0;
+
+                // ダミー表示用の名前リスト（未選出メンバーを中心にシャッフル表示）
+                const spinPool = unselected.length > 1
+                    ? unselected.map(c => c.name)
+                    : state.candidates.map(c => c.name);
+
+                const spinStep = () => {
+                    currentStep++;
+
+                    if (currentStep < totalSteps) {
+                        // 前の表示と連続しないようにランダムな名前を表示
+                        let randomName;
+                        do {
+                            randomName = spinPool[Math.floor(Math.random() * spinPool.length)];
+                        } while (spinPool.length > 1 && randomName === el.presenterDisplay.textContent.replace(' さん', ''));
+
+                        el.presenterDisplay.textContent = `${randomName} さん`;
+                        soundFX.playTick(380 + currentStep * 15);
+
+                        // 徐々に減速するイージング間隔（35ms -> 180ms）
+                        const progress = currentStep / totalSteps;
+                        const nextDelay = 35 + Math.pow(progress, 2.4) * 150;
+                        setTimeout(spinStep, nextDelay);
+                    } else {
+                        // 当選確定演出！
+                        finalizeWinner(winner);
+                    }
+                };
+
+                spinStep();
+            };
+
+            // 当選確定時のビジュアル＆サウンド演出
+            const finalizeWinner = (winner) => {
+                state.selectedCount++;
+                winner.order = state.selectedCount;
+                state.currentWinnerId = winner.id;
+                state.isSpinning = false;
+
+                // ステージの確定表示
+                el.stageWrapper.className = 'stage-wrapper winner';
+                el.orderIndicator.textContent = `🎉 第 ${winner.order} 発表者 🎉`;
+                el.presenterDisplay.className = 'presenter-display pop-in';
+                el.presenterDisplay.textContent = `${winner.name} さん`;
+
+                // 効果音と紙吹雪
+                soundFX.playWin();
+                confetti.burst();
+
+                updateUI();
+            };
+
+            // 名前編集フォームの構築
+            const renderEditInputs = () => {
+                el.editInputsContainer.innerHTML = '';
+                state.candidates.forEach((c, idx) => {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.className = 'edit-input';
+                    input.value = c.name;
+                    input.placeholder = `候補者 ${idx + 1}`;
+                    input.maxLength = 12;
+                    el.editInputsContainer.appendChild(input);
+                });
+            };
+
+            // イベントリスナー登録
+            el.selectBtn.addEventListener('click', handleSelect);
+
+            el.resetBtn.addEventListener('click', () => {
+                if (state.isSpinning) return;
+                const currentNames = state.candidates.map(c => c.name);
+                initCandidates(currentNames);
+                showToast('選出状況をリセットしました');
+            });
+
+            el.toggleEditBtn.addEventListener('click', () => {
+                if (state.isSpinning) return;
+                const isOpen = el.editPanel.classList.toggle('open');
+                if (isOpen) {
+                    renderEditInputs();
+                }
+            });
+
+            el.randomNamesBtn.addEventListener('click', () => {
+                const newNames = generateRandomJapaneseNames();
+                const inputs = el.editInputsContainer.querySelectorAll('.edit-input');
+                inputs.forEach((input, idx) => {
+                    if (newNames[idx]) input.value = newNames[idx];
+                });
+            });
+
+            el.saveNamesBtn.addEventListener('click', () => {
+                const inputs = el.editInputsContainer.querySelectorAll('.edit-input');
+                const updatedNames = Array.from(inputs).map((input, idx) => {
+                    return input.value.trim() || `候補者${idx + 1}`;
+                });
+                initCandidates(updatedNames);
+                el.editPanel.classList.remove('open');
+                showToast('候補者リストを更新しました');
+            });
+
+            // 初期化実行（ランダムな日本姓5名でスタート）
+            initCandidates(generateRandomJapaneseNames());
+        })();
+    </script>
+</body>
+</html>
